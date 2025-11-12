@@ -7,6 +7,7 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.lifecycle.LifecycleOwner
 import com.example.nativecomposescanner.data.mapper.BarcodeMapper
 import com.example.nativecomposescanner.domain.model.BarcodeResult
@@ -53,7 +54,7 @@ class CameraXBarcodeScanner {
 
     fun startScanning(
         lifecycleOwner: LifecycleOwner,
-        previewView: androidx.camera.view.PreviewView,
+        previewView: PreviewView,
         onBarcodeScanned: (BarcodeResult) -> Unit
     ) {
         val imageAnalysis = ImageAnalysis.Builder()

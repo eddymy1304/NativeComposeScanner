@@ -48,9 +48,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.nativecomposescanner.presentation.scanner.components.CameraPreview
+import com.example.nativecomposescanner.ui.theme.NativeComposeScannerTheme
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
@@ -109,54 +111,86 @@ fun ScannerScreen(
             )
         }
     ) { paddingValues ->
-        Column(
+        ScannerContent(
+            isPermissionGranted = cameraPermissionState.status.isGranted,
+            shouldShowRationale = cameraPermissionState.status.shouldShowRationale,
+            scannedResult = state.scannedResult,
+            isFlashEnabled = state.isFlashEnabled,
+            isAutoFocusEnabled = state.isAutoFocusEnabled,
+            cameraPreviewContent = {
+                CameraPreview(
+                    modifier = Modifier.fillMaxSize(),
+                    cameraScanner = viewModel.getCameraScanner(),
+                    onBarcodeScanned = { result ->
+                        viewModel.handleIntent(ScannerIntent.OnBarcodeScanned(result))
+                    }
+                )
+            },
+            onFlashToggle = { viewModel.handleIntent(ScannerIntent.ToggleFlash) },
+            onAutoFocusToggle = { viewModel.handleIntent(ScannerIntent.ToggleAutoFocus) },
+            onClearResult = { viewModel.handleIntent(ScannerIntent.ClearResult) },
+            onRequestPermission = { cameraPermissionState.launchPermissionRequest() },
+            modifier = Modifier.padding(paddingValues)
+        )
+    }
+}
+
+/**
+ * Main content composable - can be previewed without camera dependencies
+ */
+@Composable
+private fun ScannerContent(
+    isPermissionGranted: Boolean,
+    shouldShowRationale: Boolean,
+    scannedResult: com.example.nativecomposescanner.domain.model.BarcodeResult?,
+    isFlashEnabled: Boolean,
+    isAutoFocusEnabled: Boolean,
+    cameraPreviewContent: @Composable () -> Unit,
+    onFlashToggle: () -> Unit,
+    onAutoFocusToggle: () -> Unit,
+    onClearResult: () -> Unit,
+    onRequestPermission: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxSize()
+    ) {
+        // Camera Preview Section (Middle part)
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(16.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.Black)
         ) {
-            // Camera Preview Section (Middle part)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(16.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color.Black)
-            ) {
-                if (cameraPermissionState.status.isGranted) {
-                    CameraPreview(
-                        modifier = Modifier.fillMaxSize(),
-                        cameraScanner = viewModel.getCameraScanner(),
-                        onBarcodeScanned = { result ->
-                            viewModel.handleIntent(ScannerIntent.OnBarcodeScanned(result))
-                        }
-                    )
+            if (isPermissionGranted) {
+                cameraPreviewContent()
 
-                    // Camera controls overlay
-                    CameraControlsOverlay(
-                        isFlashEnabled = state.isFlashEnabled,
-                        isAutoFocusEnabled = state.isAutoFocusEnabled,
-                        onFlashToggle = { viewModel.handleIntent(ScannerIntent.ToggleFlash) },
-                        onAutoFocusToggle = { viewModel.handleIntent(ScannerIntent.ToggleAutoFocus) }
-                    )
-                } else {
-                    // Permission denied UI
-                    PermissionDeniedContent(
-                        shouldShowRationale = cameraPermissionState.status.shouldShowRationale,
-                        onRequestPermission = { cameraPermissionState.launchPermissionRequest() }
-                    )
-                }
+                // Camera controls overlay
+                CameraControlsOverlay(
+                    isFlashEnabled = isFlashEnabled,
+                    isAutoFocusEnabled = isAutoFocusEnabled,
+                    onFlashToggle = onFlashToggle,
+                    onAutoFocusToggle = onAutoFocusToggle
+                )
+            } else {
+                // Permission denied UI
+                PermissionDeniedContent(
+                    shouldShowRationale = shouldShowRationale,
+                    onRequestPermission = onRequestPermission
+                )
             }
-
-            // Result Display Section (Bottom part)
-            ResultDisplaySection(
-                scannedResult = state.scannedResult,
-                onClear = { viewModel.handleIntent(ScannerIntent.ClearResult) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            )
         }
+
+        // Result Display Section (Bottom part)
+        ResultDisplaySection(
+            scannedResult = scannedResult,
+            onClear = onClearResult,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        )
     }
 }
 
@@ -433,11 +467,382 @@ private fun vibrateDevice(context: Context) {
         context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
     }
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        vibrator.vibrate(VibrationEffect.createOneShot(200, VibrationEffect.DEFAULT_AMPLITUDE))
-    } else {
-        @Suppress("DEPRECATION")
-        vibrator.vibrate(200)
+    vibrator.vibrate(VibrationEffect.createOneShot(200, VibrationEffect.DEFAULT_AMPLITUDE))
+}
+
+// ============================================
+// PREVIEWS
+// ============================================
+
+@Preview(name = "Camera Controls - Flash Off", showBackground = true)
+@Composable
+private fun PreviewCameraControlsOverlayFlashOff() {
+    NativeComposeScannerTheme {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            CameraControlsOverlay(
+                isFlashEnabled = false,
+                isAutoFocusEnabled = true,
+                onFlashToggle = {},
+                onAutoFocusToggle = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "Camera Controls - Flash On", showBackground = true)
+@Composable
+private fun PreviewCameraControlsOverlayFlashOn() {
+    NativeComposeScannerTheme {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            CameraControlsOverlay(
+                isFlashEnabled = true,
+                isAutoFocusEnabled = true,
+                onFlashToggle = {},
+                onAutoFocusToggle = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "Camera Controls - Auto Focus Off", showBackground = true)
+@Composable
+private fun PreviewCameraControlsOverlayAutoFocusOff() {
+    NativeComposeScannerTheme {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            CameraControlsOverlay(
+                isFlashEnabled = false,
+                isAutoFocusEnabled = false,
+                onFlashToggle = {},
+                onAutoFocusToggle = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "Scanner Corner Indicators", showBackground = true)
+@Composable
+private fun PreviewScannerCornerIndicators() {
+    NativeComposeScannerTheme {
+        Box(
+            modifier = Modifier
+                .size(250.dp)
+                .background(Color.Black)
+        ) {
+            ScannerCornerIndicators()
+        }
+    }
+}
+
+@Preview(name = "Result Display - Empty", showBackground = true)
+@Composable
+private fun PreviewResultDisplaySectionEmpty() {
+    NativeComposeScannerTheme {
+        ResultDisplaySection(
+            scannedResult = null,
+            onClear = {},
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        )
+    }
+}
+
+@Preview(name = "Result Display - QR Code", showBackground = true)
+@Composable
+private fun PreviewResultDisplaySectionQRCode() {
+    NativeComposeScannerTheme {
+        ResultDisplaySection(
+            scannedResult = com.example.nativecomposescanner.domain.model.BarcodeResult(
+                rawValue = "https://www.example.com",
+                displayValue = "https://www.example.com",
+                format = com.example.nativecomposescanner.domain.model.BarcodeFormat.QR_CODE
+            ),
+            onClear = {},
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        )
+    }
+}
+
+@Preview(name = "Result Display - Barcode", showBackground = true)
+@Composable
+private fun PreviewResultDisplaySectionBarcode() {
+    NativeComposeScannerTheme {
+        ResultDisplaySection(
+            scannedResult = com.example.nativecomposescanner.domain.model.BarcodeResult(
+                rawValue = "1234567890123",
+                displayValue = "1234567890123",
+                format = com.example.nativecomposescanner.domain.model.BarcodeFormat.EAN_13
+            ),
+            onClear = {},
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        )
+    }
+}
+
+@Preview(name = "Result Display - Long Text", showBackground = true)
+@Composable
+private fun PreviewResultDisplaySectionLongText() {
+    NativeComposeScannerTheme {
+        ResultDisplaySection(
+            scannedResult = com.example.nativecomposescanner.domain.model.BarcodeResult(
+                rawValue = "Este es un texto muy largo que debería verse como múltiples líneas en la preview del resultado escaneado para probar el diseño",
+                displayValue = "Este es un texto muy largo que debería verse como múltiples líneas en la preview del resultado escaneado para probar el diseño",
+                format = com.example.nativecomposescanner.domain.model.BarcodeFormat.QR_CODE
+            ),
+            onClear = {},
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        )
+    }
+}
+
+@Preview(name = "Permission Denied - Rationale", showBackground = true)
+@Composable
+private fun PreviewPermissionDeniedContentRationale() {
+    NativeComposeScannerTheme {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            PermissionDeniedContent(
+                shouldShowRationale = true,
+                onRequestPermission = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "Permission Denied - No Rationale", showBackground = true)
+@Composable
+private fun PreviewPermissionDeniedContentNoRationale() {
+    NativeComposeScannerTheme {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            PermissionDeniedContent(
+                shouldShowRationale = false,
+                onRequestPermission = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "Permission Denied - Light Theme", showBackground = true)
+@Composable
+private fun PreviewPermissionDeniedContentLight() {
+    NativeComposeScannerTheme(darkTheme = false) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            PermissionDeniedContent(
+                shouldShowRationale = true,
+                onRequestPermission = {}
+            )
+        }
+    }
+}
+
+// Nota: El ScannerScreen principal no tiene preview porque depende de permisos y cámara en tiempo real
+
+// ============================================
+// SCANNER CONTENT PREVIEWS (Pantalla Completa)
+// ============================================
+
+/**
+ * Placeholder de cámara para previews
+ */
+@Composable
+private fun CameraPlaceholder() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.DarkGray),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Settings,
+                contentDescription = null,
+                modifier = Modifier.size(64.dp),
+                tint = Color.Gray
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Vista de Cámara",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.Gray
+            )
+        }
+    }
+}
+
+@Preview(name = "Scanner Content - Sin Resultado", showBackground = true)
+@Composable
+private fun PreviewScannerContentNoResult() {
+    NativeComposeScannerTheme {
+        ScannerContent(
+            isPermissionGranted = true,
+            shouldShowRationale = false,
+            scannedResult = null,
+            isFlashEnabled = false,
+            isAutoFocusEnabled = true,
+            cameraPreviewContent = { CameraPlaceholder() },
+            onFlashToggle = {},
+            onAutoFocusToggle = {},
+            onClearResult = {},
+            onRequestPermission = {}
+        )
+    }
+}
+
+@Preview(name = "Scanner Content - Con QR Escaneado", showBackground = true)
+@Composable
+private fun PreviewScannerContentWithQR() {
+    NativeComposeScannerTheme {
+        ScannerContent(
+            isPermissionGranted = true,
+            shouldShowRationale = false,
+            scannedResult = com.example.nativecomposescanner.domain.model.BarcodeResult(
+                rawValue = "https://www.example.com/producto/12345",
+                displayValue = "https://www.example.com/producto/12345",
+                format = com.example.nativecomposescanner.domain.model.BarcodeFormat.QR_CODE
+            ),
+            isFlashEnabled = false,
+            isAutoFocusEnabled = true,
+            cameraPreviewContent = { CameraPlaceholder() },
+            onFlashToggle = {},
+            onAutoFocusToggle = {},
+            onClearResult = {},
+            onRequestPermission = {}
+        )
+    }
+}
+
+@Preview(name = "Scanner Content - Flash Activado", showBackground = true)
+@Composable
+private fun PreviewScannerContentFlashOn() {
+    NativeComposeScannerTheme {
+        ScannerContent(
+            isPermissionGranted = true,
+            shouldShowRationale = false,
+            scannedResult = null,
+            isFlashEnabled = true,
+            isAutoFocusEnabled = true,
+            cameraPreviewContent = { CameraPlaceholder() },
+            onFlashToggle = {},
+            onAutoFocusToggle = {},
+            onClearResult = {},
+            onRequestPermission = {}
+        )
+    }
+}
+
+@Preview(name = "Scanner Content - Con Código de Barras", showBackground = true)
+@Composable
+private fun PreviewScannerContentWithBarcode() {
+    NativeComposeScannerTheme {
+        ScannerContent(
+            isPermissionGranted = true,
+            shouldShowRationale = false,
+            scannedResult = com.example.nativecomposescanner.domain.model.BarcodeResult(
+                rawValue = "9780134685991",
+                displayValue = "9780134685991",
+                format = com.example.nativecomposescanner.domain.model.BarcodeFormat.EAN_13
+            ),
+            isFlashEnabled = false,
+            isAutoFocusEnabled = true,
+            cameraPreviewContent = { CameraPlaceholder() },
+            onFlashToggle = {},
+            onAutoFocusToggle = {},
+            onClearResult = {},
+            onRequestPermission = {}
+        )
+    }
+}
+
+@Preview(name = "Scanner Content - Permiso Denegado", showBackground = true)
+@Composable
+private fun PreviewScannerContentPermissionDenied() {
+    NativeComposeScannerTheme {
+        ScannerContent(
+            isPermissionGranted = false,
+            shouldShowRationale = true,
+            scannedResult = null,
+            isFlashEnabled = false,
+            isAutoFocusEnabled = true,
+            cameraPreviewContent = { CameraPlaceholder() },
+            onFlashToggle = {},
+            onAutoFocusToggle = {},
+            onClearResult = {},
+            onRequestPermission = {}
+        )
+    }
+}
+
+@Preview(name = "Scanner Content - Tema Claro", showBackground = true)
+@Composable
+private fun PreviewScannerContentLightTheme() {
+    NativeComposeScannerTheme(darkTheme = false) {
+        ScannerContent(
+            isPermissionGranted = true,
+            shouldShowRationale = false,
+            scannedResult = com.example.nativecomposescanner.domain.model.BarcodeResult(
+                rawValue = "Texto escaneado desde QR",
+                displayValue = "Texto escaneado desde QR",
+                format = com.example.nativecomposescanner.domain.model.BarcodeFormat.QR_CODE
+            ),
+            isFlashEnabled = true,
+            isAutoFocusEnabled = false,
+            cameraPreviewContent = { CameraPlaceholder() },
+            onFlashToggle = {},
+            onAutoFocusToggle = {},
+            onClearResult = {},
+            onRequestPermission = {}
+        )
+    }
+}
+
+@Preview(name = "Scanner Content - Todos los Controles OFF", showBackground = true)
+@Composable
+private fun PreviewScannerContentAllControlsOff() {
+    NativeComposeScannerTheme {
+        ScannerContent(
+            isPermissionGranted = true,
+            shouldShowRationale = false,
+            scannedResult = null,
+            isFlashEnabled = false,
+            isAutoFocusEnabled = false,
+            cameraPreviewContent = { CameraPlaceholder() },
+            onFlashToggle = {},
+            onAutoFocusToggle = {},
+            onClearResult = {},
+            onRequestPermission = {}
+        )
     }
 }
 
